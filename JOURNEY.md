@@ -1,0 +1,74 @@
+# Notiflex 여정 기록
+
+이 파일은 독자가 실제로 진행한 내용을 기록한다. AI가 각 챕터 완료 시 자동으로 업데이트한다.
+
+## 진행 현황
+
+| 챕터 | 서브챕터 | 상태 | 완료일 | 비고 |
+|------|---------|------|--------|------|
+| ch2 | 2.2 설치 확인 | ✅ | 2026-12-03 | gcloud CLI 신규 설치 (Homebrew), kubectl은 기존 설치됨 |
+| ch2 | 2.3 gcloud 설정 | ✅ | 2026-12-03 | 프로젝트 my-gitaiops-project-516517, asia-northeast3 |
+| ch2 | 2.4 GitHub 저장소 | ✅ | 2026-12-03 | devrereg/notiflex-platform (재실습 리셋: 기존 책 예제 fork 내용을 force-push로 초기화) |
+| ch2 | 2.5 GKE 클러스터 | ✅ | 2026-12-03 | notiflex-cluster, e2-medium ×2 Spot, Gateway API 활성화 |
+| ch2 | 2.6 빌드/배포 | ✅ | 2026-12-03 | notiflex/api:v0.1.0, replicas 2 |
+| ch2 | 2.7 첫 커밋 | ✅ | 2026-12-03 | |
+| ch3 | 3.2 GitOps 도구 | ⬜ | | |
+| ch3 | 3.3 기능 추가 | ⬜ | | |
+| ch3 | 3.4 CI | ⬜ | | |
+| ch3 | 3.5 CI-CD 연결 | ⬜ | | |
+| ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
+| ch4 | 4.3 로그 수집 | ⬜ | | |
+| ch4 | 4.4 알림 | ⬜ | | |
+| ch5 | 5.2 트래픽 관리 | ⬜ | | |
+| ch5 | 5.3 무중단 배포 | ⬜ | | |
+| ch6 | 6.1 캐시 | ⬜ | | |
+| ch6 | 6.2 시크릿 관리 | ⬜ | | |
+| ch6 | 6.3 Canary 전환 | ⬜ | | |
+| ch7 | 7.2 멀티 노드풀 | ⬜ | | |
+| ch7 | 7.3 App of Apps | ⬜ | | |
+| ch7 | 7.4 멀티테넌시 | ⬜ | | |
+| ch8 | 8.1 메시징 | ⬜ | | |
+| ch8 | 8.2 트레이싱 | ⬜ | | |
+| ch8 | 8.3 CronJob | ⬜ | | |
+| ch9 | 9.1 저장소 분석 | ⬜ | | |
+| ch9 | 9.2 회고 | ⬜ | | |
+| ch9 | 9.3 온보딩 문서 | ⬜ | | |
+| ch9 | 9.4 GitAIOps 분석 | ⬜ | | |
+| ch9 | 9.5 마무리 | ⬜ | | |
+
+## 도구 선택 기록
+
+독자가 3-프롬프트 패턴(탐색→비교→실행)에서 실제로 선택한 도구와 이유를 기록한다.
+
+| 영역 | 선택 | 검토한 대안 | 선택 이유 |
+|------|------|-----------|----------|
+| | | | |
+
+## 현재 버전
+
+| 컴포넌트 | 버전 | 변경 이력 |
+|---------|------|----------|
+| Go | 1.25 | ch2.6에서 처음 설정 (OTel SDK, valkey-go 요구사항 선반영) |
+| Notiflex 이미지 | v0.1.0 | ch2.6 최초 빌드 |
+| ArgoCD | | |
+| Kafka | | |
+| OTel SDK | | |
+
+## 현재 리소스
+
+| 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
+|--------|----------|---------|-------------|
+| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2) |
+
+## 트러블슈팅 이력
+
+독자가 겪은 문제와 해결 방법을 기록한다. 같은 문제를 다시 겪지 않도록 한다.
+
+| 챕터 | 문제 | 해결 |
+|------|------|------|
+| ch2.4 | GitHub에 동일 이름(`notiflex-platform`) 저장소가 이미 존재 (책 저자 저장소를 fork한 상태, 9장까지 완성된 예제 내용 포함) | `gh repo clone`으로 클론 후, 가드레일의 재실습 절차대로 `git rm -rf .` + `git clean -fd` + `git commit --allow-empty` + `git push --force`로 리셋 |
+| ch2.5 | GKE 클러스터 생성 시 Kubernetes Engine API, Compute Engine API가 비활성화 상태 | `gcloud services enable container.googleapis.com compute.googleapis.com` 실행 |
+| ch2.5 | `kubectl`에 `gke-gcloud-auth-plugin`이 없다는 경고 | `gcloud components install gke-gcloud-auth-plugin` 설치 |
+| ch2.6 | `gcloud builds submit` 실행 시 Cloud Build API 비활성화 | `gcloud services enable cloudbuild.googleapis.com` 실행 |
+| ch2.6 | API 활성화 후에도 `PERMISSION_DENIED: ... roles/serviceusage.serviceUsageConsumer` 에러 반복 (신규 프로젝트 권한 전파 지연) | 자동 재시도로 해결 (약 2분 소요) |
+| ch2.6 | 전파 후에도 Cloud Build가 사용하는 기본 Compute 서비스 계정(`<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`)에 소스 업로드 버킷 접근 권한 없음 (`storage.objects.get` 403) | 해당 서비스 계정에 `roles/storage.objectViewer`, `roles/logging.logWriter`, `roles/artifactregistry.writer` IAM 바인딩 추가 |
