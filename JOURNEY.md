@@ -12,7 +12,7 @@
 | ch2 | 2.5 GKE 클러스터 | ✅ | 2026-12-03 | notiflex-cluster, e2-medium ×2 Spot, Gateway API 활성화 |
 | ch2 | 2.6 빌드/배포 | ✅ | 2026-12-03 | notiflex/api:v0.1.0, replicas 2 |
 | ch2 | 2.7 첫 커밋 | ✅ | 2026-12-03 | |
-| ch3 | 3.2 GitOps 도구 | ⬜ | | |
+| ch3 | 3.2 GitOps 도구 | ✅ | 2026-12-18 | ArgoCD 선택. 클러스터에 이미 설치된 v3.6.4 재사용(설치 생략), Application `notiflex-api` 등록 (`k8s/smb` 자동 동기화, prune·selfHeal) |
 | ch3 | 3.3 기능 추가 | ⬜ | | |
 | ch3 | 3.4 CI | ⬜ | | |
 | ch3 | 3.5 CI-CD 연결 | ⬜ | | |
@@ -42,7 +42,7 @@
 
 | 영역 | 선택 | 검토한 대안 | 선택 이유 |
 |------|------|-----------|----------|
-| | | | |
+| GitOps (CD) | ArgoCD | Flux | 웹 UI로 동기화 상태와 리소스 관계를 볼 수 있어 학습에 유리. 7.3 App of Apps, 6.3 Canary(Argo Rollouts)와 이어짐 |
 
 ## 현재 버전
 
@@ -50,7 +50,7 @@
 |---------|------|----------|
 | Go | 1.25 | ch2.6에서 처음 설정 (OTel SDK, valkey-go 요구사항 선반영) |
 | Notiflex 이미지 | v0.1.0 | ch2.6 최초 빌드 |
-| ArgoCD | | |
+| ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
 | Kafka | | |
 | OTel SDK | | |
 
@@ -58,7 +58,7 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2) |
+| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD |
 
 ## 트러블슈팅 이력
 
