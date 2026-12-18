@@ -13,7 +13,7 @@
 | ch2 | 2.6 빌드/배포 | ✅ | 2026-12-03 | notiflex/api:v0.1.0, replicas 2 |
 | ch2 | 2.7 첫 커밋 | ✅ | 2026-12-03 | |
 | ch3 | 3.2 GitOps 도구 | ✅ | 2026-12-18 | ArgoCD 선택. 클러스터에 이미 설치된 v3.6.4 재사용(설치 생략), Application `notiflex-api` 등록 (`k8s/smb` 자동 동기화, prune·selfHeal) |
-| ch3 | 3.3 기능 추가 | ⬜ | | |
+| ch3 | 3.3 기능 추가 | ✅ | 2026-12-19 | `GET /version` 추가 (빌드 시 `-ldflags`로 버전 주입). Cloud Build로 v0.2.0 빌드 → `deployment.yaml` 태그 수정·push → ArgoCD 롤링 업데이트 |
 | ch3 | 3.4 CI | ⬜ | | |
 | ch3 | 3.5 CI-CD 연결 | ⬜ | | |
 | ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
@@ -49,7 +49,7 @@
 | 컴포넌트 | 버전 | 변경 이력 |
 |---------|------|----------|
 | Go | 1.25 | ch2.6에서 처음 설정 (OTel SDK, valkey-go 요구사항 선반영) |
-| Notiflex 이미지 | v0.1.0 | ch2.6 최초 빌드 |
+| Notiflex 이미지 | v0.2.0 | ch2.6 최초 빌드(v0.1.0) → ch3.3 `/version` 추가(v0.2.0) |
 | ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
 | Kafka | | |
 | OTel SDK | | |
