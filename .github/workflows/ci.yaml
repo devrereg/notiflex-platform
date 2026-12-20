@@ -48,6 +48,8 @@ jobs:
     permissions:
       contents: read
       id-token: write # Workload Identity Federation용 OIDC 토큰 발급
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -78,3 +80,44 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    # main 브랜치에 push(또는 main에서 수동 실행)했을 때만 배포
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # deployment.yaml 변경을 main에 push하기 위함
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      MANIFEST: k8s/smb/deployment.yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: deployment.yaml 이미지 태그 갱신
+        run: |
+          sed -i "s#\(image: ${IMAGE}:\).*#\1${TAG}#" "$MANIFEST"
+          grep -q "image: ${IMAGE}:${TAG}$" "$MANIFEST" || { echo "태그 치환 실패"; exit 1; }
+          git diff -- "$MANIFEST"
+
+      - name: 커밋 & push (ArgoCD가 감지해 배포)
+        run: |
+          if git diff --quiet -- "$MANIFEST"; then
+            echo "이미 ${TAG}로 설정되어 있어 변경 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$MANIFEST"
+          git commit -m "deploy: notiflex-api ${TAG}" -m "CI run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          for i in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            echo "push 실패 — 최신 main으로 rebase 후 재시도 ($i)"
+            git pull --rebase origin main
+          done
+          exit 1
