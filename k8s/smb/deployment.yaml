@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: notiflex-api
-          image: asia-northeast3-docker.pkg.dev/my-gitaiops-project-516517/notiflex/api:v0.2.0
+          image: asia-northeast3-docker.pkg.dev/my-gitaiops-project-516517/notiflex/api:sha-7bcd740
           ports:
             - containerPort: 8080
           env:
