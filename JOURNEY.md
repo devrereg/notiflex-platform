@@ -14,7 +14,7 @@
 | ch2 | 2.7 첫 커밋 | ✅ | 2026-12-03 | |
 | ch3 | 3.2 GitOps 도구 | ✅ | 2026-12-18 | ArgoCD 선택. 클러스터에 이미 설치된 v3.6.4 재사용(설치 생략), Application `notiflex-api` 등록 (`k8s/smb` 자동 동기화, prune·selfHeal) |
 | ch3 | 3.3 기능 추가 | ✅ | 2026-12-19 | `GET /version` 추가 (빌드 시 `-ldflags`로 버전 주입). Cloud Build로 v0.2.0 빌드 → `deployment.yaml` 태그 수정·push → ArgoCD 롤링 업데이트 |
-| ch3 | 3.4 CI | ⬜ | | |
+| ch3 | 3.4 CI | ✅ | 2026-12-19 | GitHub Actions `.github/workflows/ci.yaml` 추가. `test`(gofmt·vet·test) → `build`(main push 시 `sha-<커밋7자리>` 태그로 Artifact Registry push, PR은 빌드만). 인증은 Workload Identity Federation(키 파일 없음). 첫 실행 성공 → `api:sha-f1f1ff2` |
 | ch3 | 3.5 CI-CD 연결 | ⬜ | | |
 | ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
 | ch4 | 4.3 로그 수집 | ⬜ | | |
@@ -43,13 +43,14 @@
 | 영역 | 선택 | 검토한 대안 | 선택 이유 |
 |------|------|-----------|----------|
 | GitOps (CD) | ArgoCD | Flux | 웹 UI로 동기화 상태와 리소스 관계를 볼 수 있어 학습에 유리. 7.3 App of Apps, 6.3 Canary(Argo Rollouts)와 이어짐 |
+| CI | GitHub Actions | Cloud Build 트리거 | 코드가 GitHub에 있고 PR 화면에서 결과를 바로 확인 가능. 3.5에서 워크플로가 `deployment.yaml` 태그를 갱신·커밋 → ArgoCD 배포로 바로 이어짐 |
 
 ## 현재 버전
 
 | 컴포넌트 | 버전 | 변경 이력 |
 |---------|------|----------|
 | Go | 1.25 | ch2.6에서 처음 설정 (OTel SDK, valkey-go 요구사항 선반영) |
-| Notiflex 이미지 | v0.2.0 | ch2.6 최초 빌드(v0.1.0) → ch3.3 `/version` 추가(v0.2.0) |
+| Notiflex 이미지 | v0.2.0 (배포 중) | ch2.6 최초 빌드(v0.1.0) → ch3.3 `/version` 추가(v0.2.0) → ch3.4부터 CI가 `sha-<커밋>` 태그로 자동 빌드(`sha-f1f1ff2`, 아직 미배포 — 3.5에서 연결) |
 | ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
 | Kafka | | |
 | OTel SDK | | |
