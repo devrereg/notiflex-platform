@@ -1,0 +1,88 @@
+# kube-prometheus-stack values — ch4.2 메트릭 모니터링
+# 차트: prometheus-community/kube-prometheus-stack 96.9.1
+# 설치:
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+#     --version 96.9.1 -n monitoring --create-namespace -f k8s/monitoring/values.yaml
+#
+# 클러스터가 e2-medium(Spot) 2대로 작아서 리소스를 최소로 잡는다.
+
+# 알림은 ch4.4에서 켠다
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    retentionSize: 4GB
+    # PVC 없이 emptyDir 사용 (Pod 재시작 시 데이터 초기화 — 학습용)
+    storageSpec: {}
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+      limits:
+        memory: 800Mi
+    # Helm 릴리스 라벨이 없는 ServiceMonitor/PodMonitor도 수집
+    # (나중에 notiflex-api용 ServiceMonitor를 추가하기 위해)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+grafana:
+  # admin 비밀번호는 차트가 Secret(monitoring-grafana)에 생성 — Git에 두지 않는다
+  defaultDashboardsTimezone: Asia/Seoul
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      # 기동 직후 ~245Mi 사용 → 256Mi는 여유 부족
+      memory: 384Mi
+  # 대시보드·데이터소스 로더 사이드카 — 시작 시 메모리가 튀어서 96Mi에선 OOMKilled
+  sidecar:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 96Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+# GKE는 control plane을 Google이 관리해서 접근할 수 없다 → 수집 대상에서 제외
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+# 이 클러스터는 kube-proxy DaemonSet이 0개(Dataplane V2)
+kubeProxy:
+  enabled: false
+# GKE는 CoreDNS가 아니라 kube-dns
+coreDns:
+  enabled: false
