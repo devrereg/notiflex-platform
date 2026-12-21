@@ -16,7 +16,7 @@
 | ch3 | 3.3 기능 추가 | ✅ | 2026-12-19 | `GET /version` 추가 (빌드 시 `-ldflags`로 버전 주입). Cloud Build로 v0.2.0 빌드 → `deployment.yaml` 태그 수정·push → ArgoCD 롤링 업데이트 |
 | ch3 | 3.4 CI | ✅ | 2026-12-19 | GitHub Actions `.github/workflows/ci.yaml` 추가. `test`(gofmt·vet·test) → `build`(main push 시 `sha-<커밋7자리>` 태그로 Artifact Registry push, PR은 빌드만). 인증은 Workload Identity Federation(키 파일 없음). 첫 실행 성공 → `api:sha-f1f1ff2` |
 | ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-21 | ci.yaml에 `deploy` 작업 추가: build 성공 후 `k8s/smb/deployment.yaml` 이미지 태그를 `sha-<커밋>`으로 바꿔 `github-actions[bot]`이 main에 push → ArgoCD 자동 동기화. 첫 자동 배포 `sha-7bcd740` 롤아웃, `/version` 응답 확인 |
-| ch4 | 4.2 메트릭 모니터링 | ⬜ | | |
+| ch4 | 4.2 메트릭 모니터링 | ✅ | 2026-12-22 | kube-prometheus-stack 96.9.1을 helm CLI로 `monitoring` 네임스페이스에 설치 (values: `k8s/monitoring/values.yaml`). Alertmanager 끔(4.4에서), 보존 2일·PVC 없음, 작은 노드에 맞춰 requests 축소, GKE 관리 control plane 수집 끔. Grafana port-forward 접속·기본 대시보드 확인, Prometheus Targets 전부 UP, `kube_deployment_status_replicas_available{namespace="notiflex"}` = 2. 앱 `/metrics`는 아직 없음 |
 | ch4 | 4.3 로그 수집 | ⬜ | | |
 | ch4 | 4.4 알림 | ⬜ | | |
 | ch5 | 5.2 트래픽 관리 | ⬜ | | |
@@ -45,6 +45,8 @@
 | GitOps (CD) | ArgoCD | Flux | 웹 UI로 동기화 상태와 리소스 관계를 볼 수 있어 학습에 유리. 7.3 App of Apps, 6.3 Canary(Argo Rollouts)와 이어짐 |
 | CI | GitHub Actions | Cloud Build 트리거 | 코드가 GitHub에 있고 PR 화면에서 결과를 바로 확인 가능. 3.5에서 워크플로가 `deployment.yaml` 태그를 갱신·커밋 → ArgoCD 배포로 바로 이어짐 |
 | 배포 자동화 (CI→CD 연결) | CI가 매니페스트 태그 갱신·커밋 | ArgoCD Image Updater | 추가 설치 없이 ci.yaml 한 파일에서 흐름이 보이고, 배포 이력이 Git 커밋으로 남아 `git revert`로 롤백 가능 |
+| 메트릭 모니터링 | Prometheus + Grafana (kube-prometheus-stack) | GKE 관리형 Prometheus(GMP) + Cloud Monitoring, Datadog, Grafana Cloud, VictoriaMetrics | 책 실습과 같고, 직접 설치하며 exporter·scrape·PromQL 원리를 익히기 좋음. 여기서 배운 개념이 GMP·Grafana Cloud 등에서도 그대로 통함 |
+| 모니터링 설치 방식 | helm CLI 직접 설치 | ArgoCD Application으로 Helm 차트 배포 | 책과 1:1로 따라가며 이해하기 위해. values 파일만 Git에 기록하고, ArgoCD로 옮기는 건 7.3 App of Apps에서 다룸 |
 
 ## 현재 버전
 
@@ -53,6 +55,8 @@
 | Go | 1.25 | ch2.6에서 처음 설정 (OTel SDK, valkey-go 요구사항 선반영) |
 | Notiflex 이미지 | sha-7bcd740 | ch2.6 최초 빌드(v0.1.0) → ch3.3 `/version` 추가(v0.2.0) → ch3.4부터 CI가 `sha-<커밋>` 태그로 자동 빌드 → ch3.5부터 CI가 자동 배포(`sha-7bcd740`) |
 | ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
+| Helm (로컬 CLI) | v4.3.3 | ch4.2 설치 (Intel Mac이라 공식 릴리스 바이너리를 `~/.local/bin`에 설치) |
+| kube-prometheus-stack | 차트 96.9.1 (Operator v0.96.0, Prometheus v3.17.0, Grafana 13.4.0) | ch4.2 helm 릴리스 `monitoring`으로 설치 |
 | Kafka | | |
 | OTel SDK | | |
 
@@ -60,7 +64,7 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD |
+| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD, 모니터링(`monitoring` 네임스페이스: Prometheus, Grafana, Prometheus Operator, kube-state-metrics, node-exporter ×2). 모니터링 설치 후 노드 메모리가 빠듯함 (`kubectl top nodes` 기준 한 노드 ~99%, MemoryPressure 없음) |
 
 ## 트러블슈팅 이력
 
@@ -74,3 +78,6 @@
 | ch2.6 | `gcloud builds submit` 실행 시 Cloud Build API 비활성화 | `gcloud services enable cloudbuild.googleapis.com` 실행 |
 | ch2.6 | API 활성화 후에도 `PERMISSION_DENIED: ... roles/serviceusage.serviceUsageConsumer` 에러 반복 (신규 프로젝트 권한 전파 지연) | 자동 재시도로 해결 (약 2분 소요) |
 | ch2.6 | 전파 후에도 Cloud Build가 사용하는 기본 Compute 서비스 계정(`<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`)에 소스 업로드 버킷 접근 권한 없음 (`storage.objects.get` 403) | 해당 서비스 계정에 `roles/storage.objectViewer`, `roles/logging.logWriter`, `roles/artifactregistry.writer` IAM 바인딩 추가 |
+| ch4.2 | `brew install helm` 실패 (Intel Mac: Homebrew가 바이너리를 제공하지 않아 소스 빌드로 넘어가다 Command Line Tools 버전 문제로 중단) | get.helm.sh에서 공식 릴리스(`helm-v4.3.3-darwin-amd64.tar.gz`)를 받아 sha256 검증 후 `~/.local/bin/helm`에 설치 |
+| ch4.2 | Grafana Pod `OOMKilled` 반복 (대시보드·데이터소스 로더 사이드카 `grafana-sc-*`의 memory limit 96Mi가 기동 시 부족). 본체도 기동 직후 ~245Mi로 limit 256Mi에 근접 | values에서 사이드카 limit 256Mi(requests 64Mi), Grafana 본체 limit 384Mi(requests 192Mi)로 상향 후 `helm upgrade` |
+| ch4.2 | `helm uninstall` 후 `prometheus-...-0` Pod만 계속 Running (Prometheus 커스텀 리소스가 finalizer `monitoring.coreos.com/status-cleanup` 때문에 삭제 대기 중인데, 그 finalizer를 떼 줄 Operator가 같이 삭제됨) | `kubectl patch prometheus <이름> -n monitoring --type=merge -p '{"metadata":{"finalizers":null}}'`로 finalizer 제거 → 가비지 컬렉션으로 StatefulSet·Pod 자동 삭제 |
