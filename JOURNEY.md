@@ -17,7 +17,7 @@
 | ch3 | 3.4 CI | ✅ | 2026-12-19 | GitHub Actions `.github/workflows/ci.yaml` 추가. `test`(gofmt·vet·test) → `build`(main push 시 `sha-<커밋7자리>` 태그로 Artifact Registry push, PR은 빌드만). 인증은 Workload Identity Federation(키 파일 없음). 첫 실행 성공 → `api:sha-f1f1ff2` |
 | ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-21 | ci.yaml에 `deploy` 작업 추가: build 성공 후 `k8s/smb/deployment.yaml` 이미지 태그를 `sha-<커밋>`으로 바꿔 `github-actions[bot]`이 main에 push → ArgoCD 자동 동기화. 첫 자동 배포 `sha-7bcd740` 롤아웃, `/version` 응답 확인 |
 | ch4 | 4.2 메트릭 모니터링 | ✅ | 2026-12-22 | kube-prometheus-stack 96.9.1을 helm CLI로 `monitoring` 네임스페이스에 설치 (values: `k8s/monitoring/values.yaml`). Alertmanager 끔(4.4에서), 보존 2일·PVC 없음, 작은 노드에 맞춰 requests 축소, GKE 관리 control plane 수집 끔. Grafana port-forward 접속·기본 대시보드 확인, Prometheus Targets 전부 UP, `kube_deployment_status_replicas_available{namespace="notiflex"}` = 2. 앱 `/metrics`는 아직 없음 |
-| ch4 | 4.3 로그 수집 | ⬜ | | |
+| ch4 | 4.3 로그 수집 | ✅ | 2026-12-23 | Loki 7.7.0(SingleBinary·파일시스템·보존 48h·PVC 없음)와 Fluent Bit 0.59.1(DaemonSet, 노드 2대)을 helm CLI로 `monitoring` 네임스페이스에 설치 (values: `k8s/monitoring/loki-values.yaml`, `fluent-bit-values.yaml`). Grafana에 Loki 데이터소스 추가(`values.yaml`의 `additionalDataSources`). 라벨 `namespace`·`pod`·`container`·`app`, Explore에서 `{namespace="notiflex"}` 조회 확인. 처음엔 Grafana Alloy로 설치했다가 책 기준 Fluent Bit으로 교체. 앱은 시작 로그 한 줄뿐이라 `rollout restart`로 새 로그를 만들어 확인 (요청 로깅은 아직 없음) |
 | ch4 | 4.4 알림 | ⬜ | | |
 | ch5 | 5.2 트래픽 관리 | ⬜ | | |
 | ch5 | 5.3 무중단 배포 | ⬜ | | |
@@ -46,6 +46,7 @@
 | CI | GitHub Actions | Cloud Build 트리거 | 코드가 GitHub에 있고 PR 화면에서 결과를 바로 확인 가능. 3.5에서 워크플로가 `deployment.yaml` 태그를 갱신·커밋 → ArgoCD 배포로 바로 이어짐 |
 | 배포 자동화 (CI→CD 연결) | CI가 매니페스트 태그 갱신·커밋 | ArgoCD Image Updater | 추가 설치 없이 ci.yaml 한 파일에서 흐름이 보이고, 배포 이력이 Git 커밋으로 남아 `git revert`로 롤백 가능 |
 | 메트릭 모니터링 | Prometheus + Grafana (kube-prometheus-stack) | GKE 관리형 Prometheus(GMP) + Cloud Monitoring, Datadog, Grafana Cloud, VictoriaMetrics | 책 실습과 같고, 직접 설치하며 exporter·scrape·PromQL 원리를 익히기 좋음. 여기서 배운 개념이 GMP·Grafana Cloud 등에서도 그대로 통함 |
+| 로그 수집 | Loki + Fluent Bit | Grafana Alloy(처음 설치했다가 교체), EFK(Elasticsearch+Fluent Bit+Kibana), GKE Cloud Logging(기본 활성화됨) | 책 실습과 같음. Loki는 라벨만 인덱싱해 작은 노드에 맞고, 4.2의 Grafana에서 메트릭과 로그를 함께 조회 가능. Elasticsearch는 메모리 부담이 큼 |
 | 모니터링 설치 방식 | helm CLI 직접 설치 | ArgoCD Application으로 Helm 차트 배포 | 책과 1:1로 따라가며 이해하기 위해. values 파일만 Git에 기록하고, ArgoCD로 옮기는 건 7.3 App of Apps에서 다룸 |
 
 ## 현재 버전
@@ -57,6 +58,8 @@
 | ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
 | Helm (로컬 CLI) | v4.3.3 | ch4.2 설치 (Intel Mac이라 공식 릴리스 바이너리를 `~/.local/bin`에 설치) |
 | kube-prometheus-stack | 차트 96.9.1 (Operator v0.96.0, Prometheus v3.17.0, Grafana 13.4.0) | ch4.2 helm 릴리스 `monitoring`으로 설치 |
+| Loki | 차트 7.7.0 (Loki 3.6.20) | ch4.3 helm 릴리스 `loki`로 설치 |
+| Fluent Bit | 차트 0.59.1 (Fluent Bit 5.2.2) | ch4.3 helm 릴리스 `fluent-bit`으로 설치 (Grafana Alloy 1.17.0을 설치했다가 제거) |
 | Kafka | | |
 | OTel SDK | | |
 
@@ -64,7 +67,7 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD, 모니터링(`monitoring` 네임스페이스: Prometheus, Grafana, Prometheus Operator, kube-state-metrics, node-exporter ×2). 모니터링 설치 후 노드 메모리가 빠듯함 (`kubectl top nodes` 기준 한 노드 ~99%, MemoryPressure 없음) |
+| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD, 모니터링(`monitoring` 네임스페이스: Prometheus, Grafana, Prometheus Operator, kube-state-metrics, node-exporter ×2, Loki, Fluent Bit ×2). 노드 메모리가 빠듯함 (ch4.3 후 `kubectl top nodes` 기준 87% / 76%). CPU requests는 한 노드가 ~90%라 새 Pod는 다른 노드로 배치됨 |
 
 ## 트러블슈팅 이력
 
@@ -81,3 +84,7 @@
 | ch4.2 | `brew install helm` 실패 (Intel Mac: Homebrew가 바이너리를 제공하지 않아 소스 빌드로 넘어가다 Command Line Tools 버전 문제로 중단) | get.helm.sh에서 공식 릴리스(`helm-v4.3.3-darwin-amd64.tar.gz`)를 받아 sha256 검증 후 `~/.local/bin/helm`에 설치 |
 | ch4.2 | Grafana Pod `OOMKilled` 반복 (대시보드·데이터소스 로더 사이드카 `grafana-sc-*`의 memory limit 96Mi가 기동 시 부족). 본체도 기동 직후 ~245Mi로 limit 256Mi에 근접 | values에서 사이드카 limit 256Mi(requests 64Mi), Grafana 본체 limit 384Mi(requests 192Mi)로 상향 후 `helm upgrade` |
 | ch4.2 | `helm uninstall` 후 `prometheus-...-0` Pod만 계속 Running (Prometheus 커스텀 리소스가 finalizer `monitoring.coreos.com/status-cleanup` 때문에 삭제 대기 중인데, 그 finalizer를 떼 줄 Operator가 같이 삭제됨) | `kubectl patch prometheus <이름> -n monitoring --type=merge -p '{"metadata":{"finalizers":null}}'`로 finalizer 제거 → 가비지 컬렉션으로 StatefulSet·Pod 자동 삭제 |
+| ch4.3 | Loki Pod `CrashLoopBackOff` (`mkdir /var/loki: read-only file system`). 7.x 차트는 `singleBinary.persistence.enabled: false`이면 `/var/loki`에 아무 볼륨도 붙이지 않고, 루트 파일시스템은 읽기 전용 | `singleBinary.extraVolumes`·`extraVolumeMounts`로 emptyDir을 `/var/loki`에 마운트 후 `helm upgrade` (`helm template`으로는 잡히지 않음) |
+| ch4.3 | Alloy 최초 실행 직후 `status=400 ... timestamp too old` 에러 (노드의 기존 로그 파일을 처음부터 읽어 1주일 넘은 줄을 Loki가 거부) | 시작 직후 몇 초만 발생하는 일회성 현상이라 조치 불필요. Fluent Bit은 기본값이 새 줄부터 읽기(`Read_from_Head off`)라 발생하지 않음 |
+| ch4.3 | Fluent Bit 기동 시 `invalid 'line_format' value: key` → Loki 출력 초기화 실패 | Loki 출력의 `Line_Format`은 `json` 또는 `key_value`만 가능 → `json`으로 수정 |
+| ch4.3 | Loki에 저장된 로그 본문이 원문이 아니라 `{"time":...,"log":...}` JSON으로 감싸짐 (CRI 파서가 남긴 `time` 키 때문에 `Drop_Single_Key raw`가 동작하지 않음) | `Remove_Keys`에 `time` 추가 (타임스탬프는 이미 Loki 항목 시간으로 사용). 원래 JSON으로 찍는 앱의 로그는 JSON으로 남는 게 정상 |
