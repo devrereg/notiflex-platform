@@ -39,6 +39,13 @@ prometheusOperator:
 grafana:
   # admin 비밀번호는 차트가 Secret(monitoring-grafana)에 생성 — Git에 두지 않는다
   defaultDashboardsTimezone: Asia/Seoul
+  # ch4.3 — Loki를 데이터소스로 추가 (loki-values.yaml 참고)
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki.monitoring.svc:3100
+      access: proxy
   persistence:
     enabled: false
   resources:

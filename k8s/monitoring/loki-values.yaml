@@ -1,0 +1,79 @@
+# Loki values — ch4.3 로그 수집 (저장·검색)
+# 차트: grafana/loki 7.7.0 (Loki 3.6.20)
+# 설치:
+#   helm upgrade --install loki grafana/loki \
+#     --version 7.7.0 -n monitoring -f k8s/monitoring/loki-values.yaml
+#
+# e2-medium(Spot) 2대 클러스터라 SingleBinary(프로세스 1개) + 로컬 파일시스템으로 최소 구성.
+# Grafana 데이터소스 주소: http://loki.monitoring.svc:3100
+
+# 읽기·쓰기·백엔드를 한 Pod에서 처리
+deploymentMode: SingleBinary
+
+loki:
+  # 멀티테넌시 끔 (X-Scope-OrgID 헤더 없이 사용)
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  # GCS 버킷 없이 Pod 안의 디스크에 저장
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  # 보존 기간 2일 (Prometheus와 맞춤) — compactor가 오래된 로그를 지운다
+  limits_config:
+    retention_period: 48h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+singleBinary:
+  replicas: 1
+  # PVC 없이 emptyDir 사용 (Pod 재시작 시 로그 초기화 — 학습용)
+  persistence:
+    enabled: false
+  # 7.x 차트는 PVC를 끄면 /var/loki에 아무 볼륨도 붙이지 않는다.
+  # 루트 파일시스템이 읽기 전용이라 "mkdir /var/loki: read-only file system"으로 죽으므로 emptyDir을 직접 마운트
+  extraVolumes:
+    - name: data
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: data
+      mountPath: /var/loki
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# SingleBinary 모드에서는 분산 컴포넌트를 모두 0으로
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+
+# 앞단 nginx 게이트웨이 생략 — Grafana가 loki 서비스에 직접 접속
+gateway:
+  enabled: false
+
+# 메모리를 많이 잡는 memcached 캐시 끔
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+# 모니터링용 카나리·테스트 Pod 끔
+lokiCanary:
+  enabled: false
+test:
+  enabled: false

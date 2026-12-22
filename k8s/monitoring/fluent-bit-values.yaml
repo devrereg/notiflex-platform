@@ -1,0 +1,78 @@
+# Fluent Bit values — ch4.3 로그 수집 (수집기)
+# 차트: fluent/fluent-bit 0.59.1 (Fluent Bit 5.2.2)
+# 설치:
+#   helm repo add fluent https://fluent.github.io/helm-charts
+#   helm upgrade --install fluent-bit fluent/fluent-bit \
+#     --version 0.59.1 -n monitoring -f k8s/monitoring/fluent-bit-values.yaml
+#
+# DaemonSet으로 노드마다 1개씩 떠서, 그 노드의 컨테이너 로그 파일을 읽어 Loki로 보낸다.
+# ※ kube-system의 fluentbit-gke는 GKE가 Cloud Logging용으로 띄운 별개의 Fluent Bit — 건드리지 않는다.
+
+kind: DaemonSet
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# helm test용 busybox Pod 끔
+testFramework:
+  enabled: false
+
+# 차트 기본값에서 docker 경로 마운트를 뺀다 (GKE 노드는 docker가 아니라 containerd)
+daemonSetVolumes:
+  - name: varlog
+    hostPath:
+      path: /var/log
+  - name: etcmachineid
+    hostPath:
+      path: /etc/machine-id
+      type: File
+daemonSetVolumeMounts:
+  - name: varlog
+    mountPath: /var/log
+  - name: etcmachineid
+    mountPath: /etc/machine-id
+    readOnly: true
+
+config:
+  # 처리 순서: [INPUT] 파일 읽기 → [FILTER] 쿠버네티스 정보 붙이기 → [OUTPUT] Loki로 전송
+  inputs: |
+    [INPUT]
+        Name tail
+        # /var/log/containers/<Pod>_<네임스페이스>_<컨테이너>-<ID>.log (/var/log/pods로 가는 심볼릭 링크)
+        Path /var/log/containers/*.log
+        # containerd(CRI) 로그 형식의 앞부분(시간·stdout/stderr)을 해석
+        multiline.parser cri
+        Tag kube.*
+        # 어디까지 읽었는지 기록 → 재시작해도 처음부터 다시 읽지 않음
+        DB /var/log/flb_kube.db
+        Mem_Buf_Limit 5MB
+        Skip_Long_Lines On
+
+  filters: |
+    [FILTER]
+        # 파일 이름으로 Pod를 찾아 namespace·pod·container·라벨 정보를 붙인다
+        Name kubernetes
+        Match kube.*
+        Merge_Log On
+        Keep_Log Off
+        K8S-Logging.Parser On
+        K8S-Logging.Exclude On
+
+  outputs: |
+    [OUTPUT]
+        Name loki
+        Match kube.*
+        Host loki.monitoring.svc
+        Port 3100
+        # Grafana에서 {namespace="notiflex"}처럼 검색할 라벨
+        Labels job=fluent-bit, namespace=$kubernetes['namespace_name'], pod=$kubernetes['pod_name'], container=$kubernetes['container_name'], app=$kubernetes['labels']['app']
+        # 라벨로 뺀 정보와 time(이미 Loki의 타임스탬프로 사용)은 본문에서 제거
+        Remove_Keys kubernetes, stream, _p, time
+        # 값은 json 또는 key_value만 가능. 키가 여러 개 남으면 json으로 저장
+        Line_Format json
+        # 키가 log 하나만 남으면 json으로 감싸지 않고 원문 그대로 저장
+        Drop_Single_Key raw
