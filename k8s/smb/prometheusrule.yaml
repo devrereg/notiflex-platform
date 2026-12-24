@@ -1,0 +1,21 @@
+# ch4.4 알림 규칙 — Pod 재시작 감지
+# ArgoCD(notiflex-api)가 k8s/smb를 동기화하므로 git push만으로 배포된다.
+# Prometheus의 ruleSelector가 {}라서 라벨 없이도 자동으로 로드된다.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: notiflex-alerts
+  namespace: notiflex
+spec:
+  groups:
+    - name: notiflex.pod
+      rules:
+        - alert: NotiflexPodRestarted
+          # 최근 5분 안에 notiflex 네임스페이스의 컨테이너가 한 번이라도 재시작됨
+          expr: increase(kube_pod_container_status_restarts_total{namespace="notiflex"}[5m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod 재시작: {{ $labels.namespace }}/{{ $labels.pod }}"
+            description: "컨테이너 {{ $labels.container }}가 최근 5분 동안 {{ $value | humanize }}번 재시작했습니다."

@@ -6,9 +6,20 @@
 #
 # 클러스터가 e2-medium(Spot) 2대로 작아서 리소스를 최소로 잡는다.
 
-# 알림은 ch4.4에서 켠다
+# ch4.4 알림 — Alertmanager 켬
+# 실제 Slack/Email 채널 연동은 운영 환경에서 (지금은 차트 기본 'null' receiver → UI에서만 확인)
+# 알림 규칙(PrometheusRule)은 GitOps로 k8s/smb/prometheusrule.yaml에서 관리
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    # PVC 없이 emptyDir (Pod 재시작 시 알림 상태 초기화 — 학습용)
+    storage: {}
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
 
 prometheus:
   prometheusSpec:
