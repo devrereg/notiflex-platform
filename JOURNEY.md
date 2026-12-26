@@ -18,7 +18,7 @@
 | ch3 | 3.5 CI-CD 연결 | ✅ | 2026-12-21 | ci.yaml에 `deploy` 작업 추가: build 성공 후 `k8s/smb/deployment.yaml` 이미지 태그를 `sha-<커밋>`으로 바꿔 `github-actions[bot]`이 main에 push → ArgoCD 자동 동기화. 첫 자동 배포 `sha-7bcd740` 롤아웃, `/version` 응답 확인 |
 | ch4 | 4.2 메트릭 모니터링 | ✅ | 2026-12-22 | kube-prometheus-stack 96.9.1을 helm CLI로 `monitoring` 네임스페이스에 설치 (values: `k8s/monitoring/values.yaml`). Alertmanager 끔(4.4에서), 보존 2일·PVC 없음, 작은 노드에 맞춰 requests 축소, GKE 관리 control plane 수집 끔. Grafana port-forward 접속·기본 대시보드 확인, Prometheus Targets 전부 UP, `kube_deployment_status_replicas_available{namespace="notiflex"}` = 2. 앱 `/metrics`는 아직 없음 |
 | ch4 | 4.3 로그 수집 | ✅ | 2026-12-23 | Loki 7.7.0(SingleBinary·파일시스템·보존 48h·PVC 없음)와 Fluent Bit 0.59.1(DaemonSet, 노드 2대)을 helm CLI로 `monitoring` 네임스페이스에 설치 (values: `k8s/monitoring/loki-values.yaml`, `fluent-bit-values.yaml`). Grafana에 Loki 데이터소스 추가(`values.yaml`의 `additionalDataSources`). 라벨 `namespace`·`pod`·`container`·`app`, Explore에서 `{namespace="notiflex"}` 조회 확인. 처음엔 Grafana Alloy로 설치했다가 책 기준 Fluent Bit으로 교체. 앱은 시작 로그 한 줄뿐이라 `rollout restart`로 새 로그를 만들어 확인 (요청 로깅은 아직 없음) |
-| ch4 | 4.4 알림 | ⬜ | | |
+| ch4 | 4.4 알림 | ✅ | 2026-12-25 | kube-prometheus-stack values에서 Alertmanager 활성화(emptyDir·requests 축소) 후 `helm upgrade`. 알림 규칙은 PrometheusRule `notiflex-alerts`(`k8s/smb/prometheusrule.yaml`)로 만들어 ArgoCD가 GitOps로 배포 (`ruleSelector`가 `{}`라 라벨 없이 로드). 규칙 `NotiflexPodRestarted`: `increase(kube_pod_container_status_restarts_total{namespace="notiflex"}[5m]) > 0`, `for: 1m`, severity warning. 10초마다 죽는 busybox `crash-test` 파드로 Pending → Firing → Alertmanager UI 카드 도착 확인. 실제 Slack/Email 채널은 연동하지 않음(차트 기본 `null` receiver, 운영 환경에서 적용) |
 | ch5 | 5.2 트래픽 관리 | ⬜ | | |
 | ch5 | 5.3 무중단 배포 | ⬜ | | |
 | ch6 | 6.1 캐시 | ⬜ | | |
@@ -47,6 +47,7 @@
 | 배포 자동화 (CI→CD 연결) | CI가 매니페스트 태그 갱신·커밋 | ArgoCD Image Updater | 추가 설치 없이 ci.yaml 한 파일에서 흐름이 보이고, 배포 이력이 Git 커밋으로 남아 `git revert`로 롤백 가능 |
 | 메트릭 모니터링 | Prometheus + Grafana (kube-prometheus-stack) | GKE 관리형 Prometheus(GMP) + Cloud Monitoring, Datadog, Grafana Cloud, VictoriaMetrics | 책 실습과 같고, 직접 설치하며 exporter·scrape·PromQL 원리를 익히기 좋음. 여기서 배운 개념이 GMP·Grafana Cloud 등에서도 그대로 통함 |
 | 로그 수집 | Loki + Fluent Bit | Grafana Alloy(처음 설치했다가 교체), EFK(Elasticsearch+Fluent Bit+Kibana), GKE Cloud Logging(기본 활성화됨) | 책 실습과 같음. Loki는 라벨만 인덱싱해 작은 노드에 맞고, 4.2의 Grafana에서 메트릭과 로그를 함께 조회 가능. Elasticsearch는 메모리 부담이 큼 |
+| 알림 | PrometheusRule + Alertmanager | Grafana Alerting | 책 실습과 같음. 규칙이 쿠버네티스 리소스(YAML)라 Git에 두고 ArgoCD로 배포하는 GitOps 흐름에 자연스러움 |
 | 모니터링 설치 방식 | helm CLI 직접 설치 | ArgoCD Application으로 Helm 차트 배포 | 책과 1:1로 따라가며 이해하기 위해. values 파일만 Git에 기록하고, ArgoCD로 옮기는 건 7.3 App of Apps에서 다룸 |
 
 ## 현재 버전
@@ -57,7 +58,7 @@
 | Notiflex 이미지 | sha-7bcd740 | ch2.6 최초 빌드(v0.1.0) → ch3.3 `/version` 추가(v0.2.0) → ch3.4부터 CI가 `sha-<커밋>` 태그로 자동 빌드 → ch3.5부터 CI가 자동 배포(`sha-7bcd740`) |
 | ArgoCD | v3.6.4 | ch3.2 기존 설치분 재사용, Application 등록 |
 | Helm (로컬 CLI) | v4.3.3 | ch4.2 설치 (Intel Mac이라 공식 릴리스 바이너리를 `~/.local/bin`에 설치) |
-| kube-prometheus-stack | 차트 96.9.1 (Operator v0.96.0, Prometheus v3.17.0, Grafana 13.4.0) | ch4.2 helm 릴리스 `monitoring`으로 설치 |
+| kube-prometheus-stack | 차트 96.9.1 (Operator v0.96.0, Prometheus v3.17.0, Grafana 13.4.0) | ch4.2 helm 릴리스 `monitoring`으로 설치 → ch4.4 Alertmanager v0.35.1 활성화 |
 | Loki | 차트 7.7.0 (Loki 3.6.20) | ch4.3 helm 릴리스 `loki`로 설치 |
 | Fluent Bit | 차트 0.59.1 (Fluent Bit 5.2.2) | ch4.3 helm 릴리스 `fluent-bit`으로 설치 (Grafana Alloy 1.17.0을 설치했다가 제거) |
 | Kafka | | |
@@ -67,7 +68,7 @@
 
 | 노드풀 | 머신 타입 | 노드 수 | 주요 워크로드 |
 |--------|----------|---------|-------------|
-| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD, 모니터링(`monitoring` 네임스페이스: Prometheus, Grafana, Prometheus Operator, kube-state-metrics, node-exporter ×2, Loki, Fluent Bit ×2). 노드 메모리가 빠듯함 (ch4.3 후 `kubectl top nodes` 기준 87% / 76%). CPU requests는 한 노드가 ~90%라 새 Pod는 다른 노드로 배치됨 |
+| default-pool | e2-medium (Spot) | 2 | notiflex-api (replicas 2, ArgoCD 관리), ArgoCD, 모니터링(`monitoring` 네임스페이스: Prometheus, Alertmanager, Grafana, Prometheus Operator, kube-state-metrics, node-exporter ×2, Loki, Fluent Bit ×2). 노드 메모리가 빠듯함 (ch4.4 후 `kubectl top nodes` 기준 81% / 67%). CPU requests는 한 노드가 ~90%라 새 Pod는 다른 노드로 배치됨 |
 
 ## 트러블슈팅 이력
 
@@ -88,3 +89,4 @@
 | ch4.3 | Alloy 최초 실행 직후 `status=400 ... timestamp too old` 에러 (노드의 기존 로그 파일을 처음부터 읽어 1주일 넘은 줄을 Loki가 거부) | 시작 직후 몇 초만 발생하는 일회성 현상이라 조치 불필요. Fluent Bit은 기본값이 새 줄부터 읽기(`Read_from_Head off`)라 발생하지 않음 |
 | ch4.3 | Fluent Bit 기동 시 `invalid 'line_format' value: key` → Loki 출력 초기화 실패 | Loki 출력의 `Line_Format`은 `json` 또는 `key_value`만 가능 → `json`으로 수정 |
 | ch4.3 | Loki에 저장된 로그 본문이 원문이 아니라 `{"time":...,"log":...}` JSON으로 감싸짐 (CRI 파서가 남긴 `time` 키 때문에 `Drop_Single_Key raw`가 동작하지 않음) | `Remove_Keys`에 `time` 추가 (타임스탬프는 이미 Loki 항목 시간으로 사용). 원래 JSON으로 찍는 앱의 로그는 JSON으로 남는 게 정상 |
+| ch4.4 | 테스트용 장애를 만들려 했으나 앱 이미지가 scratch라 셸이 없어 `kubectl exec`로 프로세스를 죽일 수 없음 | 같은 네임스페이스에 `kubectl run crash-test --image=busybox --restart=Always -- sh -c "sleep 10; exit 1"`로 재시작 반복 파드를 띄워 테스트 (ArgoCD 관리 리소스가 아니라 prune 대상 아님). 확인 후 `kubectl delete pod crash-test -n notiflex` |
