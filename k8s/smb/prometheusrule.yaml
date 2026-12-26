@@ -11,8 +11,9 @@ spec:
     - name: notiflex.pod
       rules:
         - alert: NotiflexPodRestarted
-          # 최근 5분 안에 notiflex 네임스페이스의 컨테이너가 한 번이라도 재시작됨
-          expr: increase(kube_pod_container_status_restarts_total{namespace="notiflex"}[5m]) > 0
+          # 최근 5분 안에 notiflex 네임스페이스의 컨테이너가 3번 이상 재시작됨
+          # 임시 임계값(5분/3회) — 운영 데이터를 보고 조정할 것
+          expr: increase(kube_pod_container_status_restarts_total{namespace="notiflex"}[5m]) >= 3
           for: 1m
           labels:
             severity: warning
